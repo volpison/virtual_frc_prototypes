@@ -21,6 +21,8 @@ The pure rules in `src/frc/` are tested, with the tests in the same files under 
 
 - `gradient.rs`: the ramp hits both end codes; the plain half is the nearest code and steps in bands; the 16 thresholds of a 4 by 4 block are all different and four frames visit evenly spaced ones; a value that is exactly a code never flickers; a pixel only shows the code below or above; a block averages to the value on every frame (within 1/32 of a code) and one pixel over four frames within 1/4; the halves split at the middle row; channels ramp separately; the time-only dither gives every pixel the same number on a frame, visits 2, 6, 10, 14 over four frames, and averages to the value within 1/4 code.
 
+- `noise.rs`: every rank 0 to 1023 is used once; the tile is the same every time and repeats over the screen; the lowest ranks are at least 2 pixels apart where white noise puts some side by side; for thresholds from 6% to 75% the pixels are spread over every 8 by 8 window at least three times more evenly than white noise. `gradient.rs` also covers blue noise: a 16-frame cycle that divides the frame counter's period, 16 evenly spaced levels per pixel, the right share rounded up on every frame, neighbouring frames far apart at a pixel, and exact codes never flicker.
+
 - `state.rs`: default colors one code apart, key steps and the 0 to 255 limits, the flipping side follows the pattern (also across the counter starting over), the plain side follows the share, the title shows the codes and the frame counts.
 
 Still without tests, because they are tied to the window or the GPU: `software.rs`, `render/` and `app.rs`. 

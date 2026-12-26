@@ -157,3 +157,15 @@ Left out: a GPU version (revisit with step 7), blue noise (step 7), and making t
 Decided: key T switches the gradient's bottom half between the ordered dither and a time-only one (one number for the whole screen per frame: 2, 6, 10, 14 over four frames). The title bar shows the dither style, and says "Software" whenever the processor draws, which includes the gradient with the GPU method selected. `AppState::draws_on_cpu` is the single place that decides it.
 Why: the ordered pattern mixes space and time, so it cannot tell whether the monitor's temporal behaviour works on its own. The title said "GPU" for a frame the processor drew.
 Left out: the title still shows the chosen method nowhere when the gradient overrides it; revisit if that confuses.
+
+## Blue noise is built at start-up and shifted by frame (2026-12)
+
+Decided: the blue-noise tile (32 by 32, wrapping) is made once by void-and-cluster from a fixed seed, in `src/frc/noise.rs`, with no new crate. The gradient's third style shifts each pixel's rank by one of 16 evenly spaced steps per frame, taken in bit-reversed order, so a pixel visits 16 evenly spaced thresholds in 16 frames (16 divides 720,720) and neighbouring frames differ by about half the range. It is built when the program starts so no frame pays for it.
+Why: ordered dithering shows a regular net. Blue noise looks like grain, which the eye ignores better. The shift per frame keeps each frame's share of rounded-up pixels exact and makes each pixel's average within 1/16 of a code.
+Left out: replacing the duty and checkerboard demos (7b), a GPU version, and a 3-D tile made for time as well as space (the shifted 2-D tile is simpler; revisit if the flicker looks bad). The closest pair of low ranks is 2 pixels, not the ideal 3: good enough, and the window-spread test is the one that matters.
+
+## ΔE2000 is a later idea, not scheduled (2026-12)
+
+Decided: no ΔE2000 for now. If it comes, it starts as a pure scoring function checked against published test pairs, plus an experiment on how far today's light-space mix is from the target; a chooser of code pairs only if that shows a gap.
+Why: the eye integrates light, so the light-space mix already predicts the average; ΔE2000 scores it, it does not change it. Its lower weight near black and white is modest, and its cost is too high for every pixel.
+Left out: any use in the frame loop. Listed under Later in the roadmap.
