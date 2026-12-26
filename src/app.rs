@@ -21,6 +21,9 @@ use crate::state::{
 pub(crate) fn run() {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
 
+    // Build the blue-noise tile now (a few milliseconds), not on the first frame that needs it.
+    let _ = crate::frc::noise::table();
+
     // Use all logical cores for the software path.
     rayon::ThreadPoolBuilder::new()
         .num_threads(num_cpus_approx())

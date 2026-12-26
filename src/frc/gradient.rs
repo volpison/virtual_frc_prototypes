@@ -4,7 +4,7 @@
 //! visible bands. The bottom half is dithered: pixels near a band edge flip between the two
 //! neighbouring codes, so the average the eye sees moves smoothly between the bands.
 
-use super::color;
+use super::{color, noise};
 
 /// A 4 by 4 pattern of the numbers 0 to 15, laid out so that numbers close in value are far
 /// apart on the screen (a Bayer matrix).
@@ -33,13 +33,25 @@ pub enum Dither {
     /// Every pixel of a column flips together, in time only: the 4 frames of a cycle use 4
     /// evenly spaced numbers, the same for the whole screen.
     TimeOnly,
+    /// A blue-noise tile over the screen, shifted every frame: fine grain instead of a grid,
+    /// and a cycle of 16 frames.
+    BlueNoise,
+}
+
+/// The order in which the 16 frames of the blue-noise cycle use their 16 shifts. Taking the bits
+/// of the frame number in reverse order makes neighbouring frames differ as much as possible.
+const BLUE_FRAMES: u32 = 16;
+
+fn reverse_bits4(k: u32) -> u32 {
+    ((k & 1) << 3) | ((k & 2) << 1) | ((k & 4) >> 1) | ((k & 8) >> 3)
 }
 
 impl Dither {
     pub fn next(self) -> Self {
         match self {
             Dither::Ordered => Dither::TimeOnly,
-            Dither::TimeOnly => Dither::Ordered,
+            Dither::TimeOnly => Dither::BlueNoise,
+            Dither::BlueNoise => Dither::Ordered,
         }
     }
 
@@ -47,14 +59,29 @@ impl Dither {
         match self {
             Dither::Ordered => "ordered",
             Dither::TimeOnly => "time only",
+            Dither::BlueNoise => "blue noise",
         }
     }
 
-    /// The number from 0 to 15 for pixel (`x`, `y`) on frame `phase`.
-    pub fn threshold(self, x: u32, y: u32, phase: u32) -> u8 {
+    /// How many frames the pattern takes to start over. It divides the frame counter's period.
+    pub fn cycle(self) -> u32 {
         match self {
-            Dither::Ordered => threshold(x, y, phase),
-            Dither::TimeOnly => (2 + 4 * (phase % 4)) as u8,
+            Dither::Ordered | Dither::TimeOnly => 4,
+            Dither::BlueNoise => BLUE_FRAMES,
+        }
+    }
+
+    /// The level pixel (`x`, `y`) rounds up at on frame `phase`, between 0 and 1: the pixel
+    /// shows the higher code when the fraction of the value is at least this far from 1.
+    pub fn level(self, x: u32, y: u32, phase: u32) -> f64 {
+        match self {
+            Dither::Ordered => (f64::from(threshold(x, y, phase)) + 0.5) / 16.0,
+            Dither::TimeOnly => (f64::from(2 + 4 * (phase % 4)) + 0.5) / 16.0,
+            Dither::BlueNoise => {
+                let shift = reverse_bits4(phase % BLUE_FRAMES) as usize * (noise::COUNT / 16);
+                let rank = (usize::from(noise::rank(noise::table(), x, y)) + shift) % noise::COUNT;
+                (rank as f64 + 0.5) / noise::COUNT as f64
+            }
         }
     }
 }
@@ -73,7 +100,7 @@ pub fn threshold(x: u32, y: u32, phase: u32) -> u8 {
 /// or the one above it, so that over the pixels and the frames they average out to `value`.
 /// A value that is exactly a code always shows that code.
 pub fn dithered(value: f64, x: u32, y: u32, phase: u32, dither: Dither) -> u8 {
-    let up = (f64::from(dither.threshold(x, y, phase)) + 0.5) / 16.0;
+    let up = dither.level(x, y, phase);
     (value + up).floor().clamp(0.0, 255.0) as u8
 }
 
@@ -283,22 +310,20 @@ mod tests {
     #[test]
     fn time_only_dither_is_the_same_for_every_pixel_on_a_frame() {
         for phase in 0..4 {
-            let first = Dither::TimeOnly.threshold(0, 0, phase);
+            let first = Dither::TimeOnly.level(0, 0, phase);
             for (x, y) in [(1, 0), (2, 3), (7, 9), (1000, 500)] {
-                assert_eq!(Dither::TimeOnly.threshold(x, y, phase), first);
+                assert_eq!(Dither::TimeOnly.level(x, y, phase), first);
             }
         }
     }
 
     #[test]
     fn time_only_visits_four_evenly_spaced_numbers_in_four_frames() {
-        let seen: Vec<u8> = (0..4)
-            .map(|p| Dither::TimeOnly.threshold(0, 0, p))
-            .collect();
-        assert_eq!(seen, vec![2, 6, 10, 14]);
+        let seen: Vec<f64> = (0..4).map(|p| Dither::TimeOnly.level(0, 0, p)).collect();
+        assert_eq!(seen, vec![2.5 / 16.0, 6.5 / 16.0, 10.5 / 16.0, 14.5 / 16.0]);
         assert_eq!(
-            Dither::TimeOnly.threshold(0, 0, 4),
-            2,
+            Dither::TimeOnly.level(0, 0, 4),
+            seen[0],
             "repeats every 4 frames"
         );
     }
@@ -322,9 +347,101 @@ mod tests {
     }
 
     #[test]
-    fn the_two_dithers_switch_back_and_forth_with_names() {
+    fn the_three_dithers_go_round_and_have_names() {
         assert_eq!(Dither::Ordered.next(), Dither::TimeOnly);
-        assert_eq!(Dither::TimeOnly.next(), Dither::Ordered);
+        assert_eq!(Dither::TimeOnly.next(), Dither::BlueNoise);
+        assert_eq!(Dither::BlueNoise.next(), Dither::Ordered);
+        assert_eq!(Dither::BlueNoise.name(), "blue noise");
         assert_ne!(Dither::Ordered.name(), Dither::TimeOnly.name());
+    }
+
+    #[test]
+    fn every_cycle_divides_the_frame_counter_period() {
+        for d in [Dither::Ordered, Dither::TimeOnly, Dither::BlueNoise] {
+            assert_eq!(super::super::pattern::PHASE_PERIOD % d.cycle(), 0, "{d:?}");
+        }
+    }
+
+    #[test]
+    fn the_blue_noise_cycle_repeats_after_sixteen_frames() {
+        for phase in 0..32 {
+            assert_eq!(
+                Dither::BlueNoise.level(5, 9, phase),
+                Dither::BlueNoise.level(5, 9, phase + 16)
+            );
+        }
+    }
+
+    #[test]
+    fn blue_noise_visits_sixteen_evenly_spaced_levels_at_every_pixel() {
+        for (x, y) in [(0, 0), (3, 7), (31, 31), (40, 90)] {
+            let mut ranks: Vec<usize> = (0..16)
+                .map(|p| (Dither::BlueNoise.level(x, y, p) * 1024.0 - 0.5).round() as usize)
+                .collect();
+            ranks.sort_unstable();
+            for w in ranks.windows(2) {
+                assert_eq!(w[1] - w[0], 64, "pixel {x},{y}");
+            }
+        }
+    }
+
+    #[test]
+    fn blue_noise_frames_next_to_each_other_differ_a_lot_at_a_pixel() {
+        // Alternating high and low is what keeps the flicker too fast to see.
+        for phase in 0..15 {
+            let a = Dither::BlueNoise.level(2, 2, phase);
+            let b = Dither::BlueNoise.level(2, 2, phase + 1);
+            let gap = (a - b).abs();
+            let gap = gap.min(1.0 - gap); // the shift wraps round
+            assert!(gap >= 0.12, "frames {phase} and {}: {gap}", phase + 1);
+        }
+    }
+
+    #[test]
+    fn blue_noise_rounds_the_right_share_of_the_tile_up_on_every_frame() {
+        // On a flat area at value v the pixels of one whole tile that round up are the share
+        // frac(v), to one pixel in 1024.
+        for phase in 0..16 {
+            for frac in [0.1, 0.25, 0.5, 0.9] {
+                let mut up = 0;
+                for y in 0..32 {
+                    for x in 0..32 {
+                        if dithered(100.0 + frac, x, y, phase, Dither::BlueNoise) == 101 {
+                            up += 1;
+                        }
+                    }
+                }
+                let share = f64::from(up) / 1024.0;
+                assert!(
+                    (share - frac).abs() <= 1.0 / 1024.0 + 1e-9,
+                    "{frac}: {share}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn blue_noise_one_pixel_over_sixteen_frames_averages_to_the_value() {
+        for i in 0..=300 {
+            let v = 100.0 + f64::from(i) / 300.0 * 2.0;
+            for (x, y) in [(0, 0), (4, 11), (30, 2)] {
+                let sum: f64 = (0..16)
+                    .map(|p| f64::from(dithered(v, x, y, p, Dither::BlueNoise)))
+                    .sum();
+                assert!(
+                    (sum / 16.0 - v).abs() <= 1.0 / 16.0 + 1e-9,
+                    "{v} at {x},{y}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn blue_noise_never_flickers_on_an_exact_code() {
+        for phase in 0..16 {
+            for (x, y) in [(0, 0), (9, 17), (31, 5)] {
+                assert_eq!(dithered(120.0, x, y, phase, Dither::BlueNoise), 120);
+            }
+        }
     }
 }

@@ -5,6 +5,7 @@ What changed for users, newest first. Format: [Keep a Changelog](https://keepach
 ## [Unreleased]
 
 ### Added
+- A third dither style for the gradient view: blue noise (key T cycles ordered, time only, blue noise). It spreads the flipping as fine grain with no visible grid, and repeats every 16 frames.
 - Key T in the gradient view switches the dithered half between the fixed pattern over the screen plus time ("ordered") and flipping in time only, so the whole screen flips together. The title bar shows which one is on.
 - A gradient test pattern (key G, or key M to reach it): a smooth ramp from color A to color B. The top half shows plain 8-bit steps, so it bands; the bottom half flips pixels between neighbouring codes, so the steps should blur into a smooth ramp. It is always drawn by the processor, whichever drawing method is chosen.
 - The title bar now shows how many monitor refreshes were missed (`missed:`), and the terminal prints a `Frame timing` warning when the frames do not keep up with the monitor.

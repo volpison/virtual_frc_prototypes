@@ -5,5 +5,6 @@
 
 pub mod color;
 pub mod gradient;
+pub mod noise;
 pub mod pattern;
 pub mod timing;

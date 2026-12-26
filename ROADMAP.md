@@ -17,7 +17,7 @@ A prototype that explores software temporal dithering on high-refresh monitors: 
 
 ## Now
 
-Step 7: replace the duty-cycle and checkerboard demos with a spatiotemporal blue-noise dither. The list of [known issues](docs/technical/known-issues.md) is the backlog behind the steps below.
+Step 7b: replace the duty-cycle and checkerboard demos with the blue-noise dither, then draw it on the GPU. The list of [known issues](docs/technical/known-issues.md) is the backlog behind the steps below.
 
 ## Next
 
@@ -32,7 +32,9 @@ Each step is its own pull request. A step that only moves code changes no behavi
    - 4b. ✅ Make the demo flip neighbouring codes instead of two distant colors (colors edited as 8-bit codes, 0 to 255).
 5. ✅ Pace the program by the monitor: advance the pattern once per frame actually shown, stop the busy loop, measure frame-time spread and missed frames.
 6. ✅ A gradient test pattern: a smooth ramp shown with and without the flipping, to make the effect visible.
-7. Replace the duty-cycle and checkerboard demos with a spatiotemporal blue-noise dither.
+7. Blue-noise dither, in two parts:
+   - 7a. ✅ A blue-noise style for the gradient view (key T), drawn by the processor.
+   - 7b. Replace the duty-cycle and checkerboard demos with it, then a GPU shader version.
 8. Fullscreen mode and a warning for variable refresh.
 9. Reuse pre-computed frames for still images, and measure the CPU and power saving.
 
@@ -41,6 +43,7 @@ Each step is its own pull request. A step that only moves code changes no behavi
 Ideas that are wanted but not scheduled:
 
 - A per-program post-process that takes a higher-precision image and dithers it to 8 bits.
+- An optional ΔE2000 score (and later a chooser of the closest pair of codes) for the flipping, once an experiment shows it would change what is on screen. See the decision log.
 - A measurement mode (photodiode or high-speed camera) to check the real average on a given panel.
 - Research into a system-wide layer: a virtual display on Windows, a compositor plugin on Linux.
 - A Rust recipe for the project template, once this project has settled on its layout.
